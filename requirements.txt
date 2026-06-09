@@ -1,0 +1,6 @@
+fastapi
+uvicorn[standard]
+anthropic
+requests
+beautifulsoup4
+python-dotenv

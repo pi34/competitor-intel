@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Competitor Intel Monitor</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    header {
+      border-bottom: 1px solid #1e2535;
+      padding: 20px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      background: #0f1117;
+      z-index: 10;
+    }
+
+    header h1 {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #94a3b8;
+    }
+
+    header h1 span { color: #e2e8f0; }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    #last-fetch {
+      font-size: 12px;
+      color: #475569;
+    }
+
+    #refresh-btn {
+      background: #1e2535;
+      border: 1px solid #2d3748;
+      color: #94a3b8;
+      font-size: 12px;
+      padding: 6px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    #refresh-btn:hover { background: #252d3d; color: #e2e8f0; }
+    #refresh-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    main {
+      padding: 32px;
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .card {
+      background: #141924;
+      border: 1px solid #1e2535;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 1px solid #1e2535;
+    }
+
+    .competitor-name {
+      font-size: 17px;
+      font-weight: 600;
+      text-transform: capitalize;
+      flex: 1;
+    }
+
+    .score-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .score-label { color: #475569; }
+
+    .score-pill {
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-weight: 700;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .score-low    { background: #14532d; color: #4ade80; }
+    .score-mid    { background: #713f12; color: #fbbf24; }
+    .score-high   { background: #7c1d1d; color: #f87171; }
+    .score-crit   { background: #450a0a; color: #fca5a5; border: 1px solid #f87171; }
+
+    .score-bar-track {
+      width: 80px;
+      height: 4px;
+      background: #1e2535;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .score-bar-fill {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 0.6s ease;
+    }
+
+    .meta { color: #475569; font-size: 11px; }
+
+    .card-body {
+      padding: 24px;
+    }
+
+    .analysis {
+      font-size: 13.5px;
+      line-height: 1.75;
+      color: #cbd5e1;
+    }
+
+    .analysis h2 {
+      font-size: 14px;
+      font-weight: 600;
+      color: #94a3b8;
+      margin: 20px 0 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .analysis h2:first-child { margin-top: 0; }
+
+    .analysis strong { color: #e2e8f0; font-weight: 600; }
+
+    .analysis ul {
+      list-style: none;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .analysis ul li::before {
+      content: "→";
+      color: #475569;
+      margin-right: 8px;
+    }
+
+    .analysis p { margin-bottom: 10px; }
+    .analysis p:last-child { margin-bottom: 0; }
+
+    .worry-line {
+      display: none; /* score shown in header */
+    }
+
+    #status-bar {
+      text-align: center;
+      font-size: 12px;
+      color: #475569;
+      padding: 12px;
+      display: none;
+    }
+
+    #status-bar.visible { display: block; }
+
+    .empty {
+      text-align: center;
+      padding: 80px 32px;
+      color: #475569;
+      font-size: 14px;
+    }
+
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .loading { animation: pulse 1.2s infinite; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Competitor <span>Intel Monitor</span></h1>
+  <div class="header-right">
+    <span id="last-fetch"></span>
+    <button id="refresh-btn" onclick="refresh()">↻ Refresh</button>
+  </div>
+</header>
+
+<div id="status-bar"></div>
+
+<main id="cards">
+  <div class="empty loading">Loading signals…</div>
+</main>
+
+<script>
+  function scoreClass(n) {
+    if (n <= 3) return "score-low";
+    if (n <= 6) return "score-mid";
+    if (n <= 8) return "score-high";
+    return "score-crit";
+  }
+
+  function scoreColor(n) {
+    if (n <= 3) return "#4ade80";
+    if (n <= 6) return "#fbbf24";
+    if (n <= 8) return "#f87171";
+    return "#fca5a5";
+  }
+
+  function formatDate(iso) {
+    if (!iso) return "unknown";
+    const d = new Date(iso);
+    return d.toLocaleString("en-US", {
+      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+    });
+  }
+
+  // Very small markdown renderer — handles the format Claude outputs
+  function renderMarkdown(text) {
+    // Strip the top-level "## NAME — Strategic Signal" heading (shown in card header)
+    text = text.replace(/^##\s+.+\n/, "");
+
+    // Strip the **Worry Score: X/10** line (shown as badge)
+    text = text.replace(/\*\*Worry Score:.*?\*\*\n?/g, "");
+
+    const lines = text.split("\n");
+    const html = [];
+    let inUl = false;
+
+    for (let i = 0; i < lines.length; i++) {
+      let line = lines[i];
+
+      // Bold headers like **What they're prioritizing:**
+      if (/^\*\*[^*]+:\*\*$/.test(line.trim())) {
+        if (inUl) { html.push("</ul>"); inUl = false; }
+        const label = line.trim().replace(/^\*\*|\*\*$/g, "");
+        html.push(`<h2>${label}</h2>`);
+        continue;
+      }
+
+      // Bullet points
+      if (/^- /.test(line)) {
+        if (!inUl) { html.push("<ul>"); inUl = true; }
+        const content = renderInline(line.replace(/^- /, ""));
+        html.push(`<li>${content}</li>`);
+        continue;
+      }
+
+      if (inUl) { html.push("</ul>"); inUl = false; }
+
+      if (line.trim() === "") continue;
+
+      html.push(`<p>${renderInline(line)}</p>`);
+    }
+
+    if (inUl) html.push("</ul>");
+    return html.join("\n");
+  }
+
+  function renderInline(text) {
+    // **bold**
+    return text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  }
+
+  function renderCard(item) {
+    const score = item.worry_score;
+    const pct = (score / 10) * 100;
+    const analysis = renderMarkdown(item.analysis || "No analysis available.");
+
+    return `
+      <div class="card">
+        <div class="card-header">
+          <div class="competitor-name">${item.competitor}</div>
+          <div class="score-badge">
+            <span class="score-label">Threat</span>
+            <span class="score-pill ${scoreClass(score)}">${score}/10</span>
+            <div class="score-bar-track">
+              <div class="score-bar-fill" style="width:${pct}%; background:${scoreColor(score)}"></div>
+            </div>
+          </div>
+          <div class="meta">Updated ${formatDate(item.last_updated)}</div>
+        </div>
+        <div class="card-body">
+          <div class="analysis">${analysis}</div>
+        </div>
+      </div>`;
+  }
+
+  function setStatus(msg, visible = true) {
+    const bar = document.getElementById("status-bar");
+    bar.textContent = msg;
+    bar.className = visible ? "visible" : "";
+  }
+
+  async function load() {
+    try {
+      const res = await fetch("/api/signals");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const container = document.getElementById("cards");
+      if (!data.length) {
+        container.innerHTML = '<div class="empty">No signals yet — click Refresh to run the first scrape.</div>';
+        return;
+      }
+      container.innerHTML = data.map(renderCard).join("");
+      document.getElementById("last-fetch").textContent =
+        "Fetched " + new Date().toLocaleTimeString();
+    } catch (e) {
+      document.getElementById("cards").innerHTML =
+        `<div class="empty">Failed to load: ${e.message}</div>`;
+    }
+    setStatus("", false);
+  }
+
+  async function refresh() {
+    const btn = document.getElementById("refresh-btn");
+    btn.disabled = true;
+    btn.textContent = "Refreshing…";
+    setStatus("Scraping GitHub and running Claude analysis… this takes ~30s");
+    try {
+      const res = await fetch("/api/refresh", { method: "POST" });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Unknown error");
+      }
+      await load();
+      setStatus("", false);
+    } catch (e) {
+      setStatus(`Refresh failed: ${e.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "↻ Refresh";
+    }
+  }
+
+  load();
+</script>
+</body>
+</html>
